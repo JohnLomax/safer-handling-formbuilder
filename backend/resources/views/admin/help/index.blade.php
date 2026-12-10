@@ -1101,10 +1101,39 @@
                             <li>
                                 Search:
                                 <code class="mt-1 block break-all rounded bg-sh-surface px-2 py-1 font-mono text-xs text-sh-text">{{ $chatgptSearchUrl }}</code>
-                                — query with <code class="rounded bg-sh-surface px-1 text-xs">enquiry_id</code>,
-                                <code class="rounded bg-sh-surface px-1 text-xs">email</code>,
-                                and optionally <code class="rounded bg-sh-surface px-1 text-xs">latest_booked=true</code>
-                                for the newest booked enquiry on that email.
+                                — free-text <code class="rounded bg-sh-surface px-1 text-xs">q</code> (any name/email/org/notes/etc),
+                                date window with <code class="rounded bg-sh-surface px-1 text-xs">last_days</code>
+                                or <code class="rounded bg-sh-surface px-1 text-xs">from</code>/<code class="rounded bg-sh-surface px-1 text-xs">to</code>,
+                                and optionally <code class="rounded bg-sh-surface px-1 text-xs">booked_only=true</code>
+                                (or <code class="rounded bg-sh-surface px-1 text-xs">latest_booked=true</code>).
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div>
+                        <h4 class="text-sm font-semibold text-brand-header">Search examples</h4>
+                        <ul class="mt-2 list-disc space-y-2 pl-5 text-sm text-sh-mid">
+                            <li>
+                                “Did John book in the last 10 days?” →
+                                <code class="rounded bg-sh-surface px-1 text-xs">q=John&amp;last_days=10&amp;booked_only=true</code>
+                            </li>
+                            <li>
+                                “Any Acme enquiries in January?” →
+                                <code class="rounded bg-sh-surface px-1 text-xs">q=Acme&amp;from=2026-01-01&amp;to=2026-01-31</code>
+                            </li>
+                            <li>
+                                “Latest booking for this email” →
+                                <code class="rounded bg-sh-surface px-1 text-xs">email=head@school.example&amp;latest_booked=true</code>
+                            </li>
+                            <li>
+                                Date field defaults to <code class="rounded bg-sh-surface px-1 text-xs">created_at</code>,
+                                or <code class="rounded bg-sh-surface px-1 text-xs">booking_submitted_at</code> when booked-only.
+                                Override with <code class="rounded bg-sh-surface px-1 text-xs">date_field</code>
+                                (<code class="rounded bg-sh-surface px-1 text-xs">created_at</code>,
+                                <code class="rounded bg-sh-surface px-1 text-xs">submitted_at</code>,
+                                <code class="rounded bg-sh-surface px-1 text-xs">booking_submitted_at</code>,
+                                <code class="rounded bg-sh-surface px-1 text-xs">quote_email_sent_at</code>,
+                                <code class="rounded bg-sh-surface px-1 text-xs">xero_invoice_sent_at</code>).
                             </li>
                         </ul>
                     </div>
@@ -1124,7 +1153,7 @@
                                     <tr>
                                         <td class="font-medium text-sh-text">Find</td>
                                         <td><code class="rounded bg-sh-surface px-1 text-xs">GET /api/chatgpt/enquiries/search</code></td>
-                                        <td class="text-sh-mid">By ID and/or email. <code class="rounded bg-sh-surface px-1 text-xs">latest_booked=true</code> sorts to the latest booking.</td>
+                                        <td class="text-sh-mid">Any term (<code class="rounded bg-sh-surface px-1 text-xs">q</code>) + optional date range / booked-only. Also ID or exact email.</td>
                                     </tr>
                                     <tr>
                                         <td class="font-medium text-sh-text">Get one</td>
@@ -1158,7 +1187,13 @@
 
                     <div>
                         <h4 class="text-sm font-semibold text-brand-header">Quick curl checks</h4>
-                        <pre class="mt-3 overflow-x-auto rounded-[12px] border border-[#d8e8f8] bg-[#0b1f33] p-4 text-xs leading-relaxed text-[#e8f4ff]"><code>curl "{{ $chatgptSearchUrl }}?email=head@school.example&amp;latest_booked=true" \
+                        <pre class="mt-3 overflow-x-auto rounded-[12px] border border-[#d8e8f8] bg-[#0b1f33] p-4 text-xs leading-relaxed text-[#e8f4ff]"><code>curl "{{ $chatgptSearchUrl }}?q=John&amp;last_days=10&amp;booked_only=true" \
+  -H "Authorization: Bearer YOUR_API_TOKEN"
+
+curl "{{ $chatgptSearchUrl }}?q=Acme&amp;from=2026-01-01&amp;to=2026-01-31" \
+  -H "Authorization: Bearer YOUR_API_TOKEN"
+
+curl "{{ $chatgptSearchUrl }}?email=head@school.example&amp;latest_booked=true" \
   -H "Authorization: Bearer YOUR_API_TOKEN"
 
 curl "{{ $chatgptSearchUrl }}?enquiry_id=373" \

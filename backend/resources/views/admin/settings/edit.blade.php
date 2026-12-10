@@ -448,7 +448,7 @@
                         <span class="font-semibold text-brand-header">ChatGPT OpenAPI:</span>
                         <code class="ml-1 break-all font-mono text-xs text-sh-ink">{{ rtrim(config('app.url'), '/') }}/api/chatgpt/openapi.json</code>
                     </p>
-                    <p class="text-xs">Replace <code>{id}</code> with the enquiry ID from the admin enquiries list. See Help → ChatGPT connection for Custom GPT setup.</p>
+                    <p class="text-xs">Replace <code>{id}</code> with the enquiry ID from the admin list. See Help → Enquiry API / ChatGPT (Custom GPT creation is currently unavailable on most ChatGPT accounts).</p>
                 </div>
 
                 <div>

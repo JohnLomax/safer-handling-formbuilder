@@ -328,7 +328,7 @@
                         <a href="#booking"><span class="help-nav-dot"></span>Booking & terms</a>
                         <a href="#integrations"><span class="help-nav-dot"></span>Integrations</a>
                         <a href="#attendees-api"><span class="help-nav-dot"></span>Attendees API</a>
-                        <a href="#chatgpt-api"><span class="help-nav-dot"></span>ChatGPT connection</a>
+                        <a href="#chatgpt-api"><span class="help-nav-dot"></span>Enquiry API / ChatGPT</a>
                         <a href="#forge-delivery-stages"><span class="help-nav-dot"></span>Forge delivery stages</a>
                         <a class="is-section" href="#vouchers"><span class="help-nav-dot"></span>Vouchers</a>
                         <a class="is-section" href="#custom-forms"><span class="help-nav-dot"></span>Custom Forms</a>
@@ -1050,115 +1050,106 @@
                 <section id="chatgpt-api" class="brand-panel help-section help-stack scroll-mt-6">
                     <div class="help-section-head">
                         <div>
-                            <h3 class="text-base font-semibold text-brand-header">ChatGPT connection</h3>
+                            <h3 class="text-base font-semibold text-brand-header">Enquiry API / ChatGPT</h3>
                             <p class="text-sm text-sh-mid">
-                                Connect a ChatGPT <strong class="text-sh-text">Custom GPT</strong> to Safer Handling so staff can find enquiries,
-                                create or edit them, and resend quote or invoice emails by asking in chat.
-                                Uses the same <strong class="text-sh-text">Enquiry API token</strong> as the Attendees API.
+                                HTTP endpoints for looking up enquiries, creating or editing them, and resending quote or invoice emails.
+                                Same token as the Attendees API — not the Forge webhook token.
                             </p>
                         </div>
                         <a href="{{ route('admin.settings.edit') }}#enquiry_api_token" class="btn-brand-outline text-xs">API settings</a>
                     </div>
 
-                    <div class="help-step-grid">
-                        <div class="help-step-card">
-                            <div class="help-step-num">1</div>
-                            <h4>Set the API token</h4>
-                            <p>
-                                Open
-                                <a href="{{ route('admin.settings.edit') }}#enquiry_api_token" class="link-brand">Integration settings → Enquiry API</a>
-                                and save a strong API token
-                                @if ($chatgptApiTokenConfigured)
-                                    <span class="text-green-700">(token is already configured).</span>
-                                @else
-                                    <span class="text-amber-700">(not set yet — ChatGPT actions will get 401 until you save one).</span>
-                                @endif
-                            </p>
-                        </div>
-                        <div class="help-step-card">
-                            <div class="help-step-num">2</div>
-                            <h4>Create a Custom GPT</h4>
-                            <p>In ChatGPT: <strong class="text-sh-text">Explore GPTs → Create a GPT → Configure</strong>. Name it e.g. “Safer Handling Enquiries”.</p>
-                        </div>
-                        <div class="help-step-card">
-                            <div class="help-step-num">3</div>
-                            <h4>Add Actions</h4>
-                            <p>
-                                Under <strong class="text-sh-text">Actions → Import from URL</strong>, paste:
-                            </p>
-                            <p class="mt-2 break-all font-mono text-xs text-sh-text">{{ $chatgptOpenApiUrl }}</p>
-                            <p class="mt-2 text-sm text-sh-mid">Or open that URL, copy the JSON, and paste it into the schema editor.</p>
-                        </div>
-                        <div class="help-step-card">
-                            <div class="help-step-num">4</div>
-                            <h4>Authentication</h4>
-                            <p>
-                                In the Action auth settings choose <strong class="text-sh-text">API Key</strong>,
-                                Auth Type <strong class="text-sh-text">Bearer</strong>, and paste the Enquiry API token.
-                                ChatGPT will send <code class="rounded bg-sh-surface px-1 text-xs">Authorization: Bearer …</code>.
-                            </p>
-                        </div>
-                    </div>
-
-                    <div class="help-card-grid">
-                        <div class="help-feature-card">
-                            <div class="help-icon" style="background:#eef7ff;color:#0255a4;font-weight:800;font-size:0.65rem;">GET</div>
-                            <div>
-                                <h4>OpenAPI schema</h4>
-                                <p class="font-mono text-xs break-all text-sh-text">{{ $chatgptOpenApiUrl }}</p>
-                            </div>
-                        </div>
-                        <div class="help-feature-card">
-                            <div class="help-icon" style="background:#eef7ff;color:#0255a4;font-weight:800;font-size:0.65rem;">GET</div>
-                            <div>
-                                <h4>Search enquiries</h4>
-                                <p class="font-mono text-xs break-all text-sh-text">{{ $chatgptSearchUrl }}</p>
-                                <p class="mt-2 text-sm text-sh-mid">Query params: <code class="rounded bg-sh-surface px-1 text-xs">enquiry_id</code>, <code class="rounded bg-sh-surface px-1 text-xs">email</code>, <code class="rounded bg-sh-surface px-1 text-xs">latest_booked=true</code>.</p>
-                            </div>
-                        </div>
+                    <div class="space-y-3 text-sm text-sh-mid">
+                        <p>
+                            <strong class="text-sh-text">ChatGPT note:</strong>
+                            OpenAI has stopped new Custom GPT creation/editing on most accounts (including Plus/Pro).
+                            They are moving people onto Plugins instead, and Custom GPTs are due to retire around 11 Dec 2026.
+                            So you will often see “GPT creation and editing are currently unavailable” — that is on OpenAI’s side, not ours.
+                            Details:
+                            <a href="https://help.openai.com/en/articles/20001519-custom-gpt-retirement-and-migration-faq" class="link-brand" target="_blank" rel="noopener">OpenAI FAQ</a>.
+                        </p>
+                        <p>
+                            Our API is still there. On a personal ChatGPT plan you cannot wire it through Create a GPT any more.
+                            On Business/Enterprise, the usual route is a Plugin with a custom MCP (or similar) that calls the endpoints below.
+                            You can also hit the API directly with curl or another tool.
+                        </p>
                     </div>
 
                     <div>
-                        <h4 class="text-sm font-semibold text-brand-header">What ChatGPT can do</h4>
+                        <h4 class="text-sm font-semibold text-brand-header">Token</h4>
+                        <p class="mt-2 text-sm text-sh-mid">
+                            Set it under
+                            <a href="{{ route('admin.settings.edit') }}#enquiry_api_token" class="link-brand">Integration settings → Enquiry API</a>.
+                            @if ($chatgptApiTokenConfigured)
+                                A token is already saved (password field — use your browser’s show/copy if you need it).
+                            @else
+                                Nothing is set yet; requests will get 401 until you save one.
+                            @endif
+                            Leave the field blank when saving other settings so you do not wipe it.
+                            Send it as <code class="rounded bg-sh-surface px-1 text-xs">Authorization: Bearer …</code>
+                            or <code class="rounded bg-sh-surface px-1 text-xs">X-Api-Token</code>.
+                        </p>
+                    </div>
+
+                    <div>
+                        <h4 class="text-sm font-semibold text-brand-header">Useful URLs</h4>
+                        <ul class="mt-2 list-disc space-y-2 pl-5 text-sm text-sh-mid">
+                            <li>
+                                OpenAPI schema (for tools that import a schema):
+                                <code class="mt-1 block break-all rounded bg-sh-surface px-2 py-1 font-mono text-xs text-sh-text">{{ $chatgptOpenApiUrl }}</code>
+                            </li>
+                            <li>
+                                Search:
+                                <code class="mt-1 block break-all rounded bg-sh-surface px-2 py-1 font-mono text-xs text-sh-text">{{ $chatgptSearchUrl }}</code>
+                                — query with <code class="rounded bg-sh-surface px-1 text-xs">enquiry_id</code>,
+                                <code class="rounded bg-sh-surface px-1 text-xs">email</code>,
+                                and optionally <code class="rounded bg-sh-surface px-1 text-xs">latest_booked=true</code>
+                                for the newest booked enquiry on that email.
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div>
+                        <h4 class="text-sm font-semibold text-brand-header">Endpoints</h4>
                         <div class="help-table-wrap" style="margin-top:0.75rem;">
                             <table class="admin-table">
                                 <thead>
                                     <tr>
-                                        <th>Action</th>
-                                        <th>Endpoint</th>
+                                        <th>What</th>
+                                        <th>Call</th>
                                         <th>Notes</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <tr>
-                                        <td class="font-medium text-sh-text">Find enquiries</td>
+                                        <td class="font-medium text-sh-text">Find</td>
                                         <td><code class="rounded bg-sh-surface px-1 text-xs">GET /api/chatgpt/enquiries/search</code></td>
-                                        <td class="text-sh-mid">By enquiry ID and/or email. Use <code class="rounded bg-sh-surface px-1 text-xs">latest_booked=true</code> with an email for the most recent booked enquiry.</td>
+                                        <td class="text-sh-mid">By ID and/or email. <code class="rounded bg-sh-surface px-1 text-xs">latest_booked=true</code> sorts to the latest booking.</td>
                                     </tr>
                                     <tr>
-                                        <td class="font-medium text-sh-text">Get one enquiry</td>
+                                        <td class="font-medium text-sh-text">Get one</td>
                                         <td><code class="rounded bg-sh-surface px-1 text-xs">GET /api/chatgpt/enquiries/{id}</code></td>
-                                        <td class="text-sh-mid">Full summary + admin / form / booking links.</td>
+                                        <td class="text-sh-mid">Includes admin and form links.</td>
                                     </tr>
                                     <tr>
-                                        <td class="font-medium text-sh-text">Create enquiry</td>
+                                        <td class="font-medium text-sh-text">Create</td>
                                         <td><code class="rounded bg-sh-surface px-1 text-xs">POST /api/chatgpt/enquiries</code></td>
-                                        <td class="text-sh-mid">Requires name + email. Returns a form edit URL (assisted).</td>
+                                        <td class="text-sh-mid">Needs name and email. Returns an assisted form edit URL.</td>
                                     </tr>
                                     <tr>
-                                        <td class="font-medium text-sh-text">Edit enquiry</td>
+                                        <td class="font-medium text-sh-text">Edit</td>
                                         <td><code class="rounded bg-sh-surface px-1 text-xs">PATCH /api/chatgpt/enquiries/{id}</code></td>
                                         <td class="text-sh-mid">Contact details, notes, preferred date, status.</td>
                                     </tr>
                                     <tr>
-                                        <td class="font-medium text-sh-text">Resend quote email</td>
+                                        <td class="font-medium text-sh-text">Resend quote</td>
                                         <td><code class="rounded bg-sh-surface px-1 text-xs">POST /api/chatgpt/enquiries/{id}/resend-quote</code></td>
-                                        <td class="text-sh-mid">Sends if not yet sent, or resends if already emailed.</td>
+                                        <td class="text-sh-mid">First send or resend.</td>
                                     </tr>
                                     <tr>
-                                        <td class="font-medium text-sh-text">Resend invoice email</td>
+                                        <td class="font-medium text-sh-text">Resend invoice</td>
                                         <td><code class="rounded bg-sh-surface px-1 text-xs">POST /api/chatgpt/enquiries/{id}/resend-invoice</code></td>
-                                        <td class="text-sh-mid">Authorises the Xero invoice if needed, then emails the tax invoice PDF.</td>
+                                        <td class="text-sh-mid">Authorises in Xero if needed, then emails the tax invoice PDF.</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -1166,29 +1157,16 @@
                     </div>
 
                     <div>
-                        <h4 class="text-sm font-semibold text-brand-header">Suggested GPT instructions</h4>
-                        <pre class="mt-3 overflow-x-auto rounded-[12px] border border-[#d8e8f8] bg-[#0b1f33] p-4 text-xs leading-relaxed text-[#e8f4ff]"><code>You help Safer Handling staff manage enquiries.
-When asked for a customer by email, call searchEnquiries with email and latest_booked=true if they want the latest booking.
-Confirm before resending quote or invoice emails.
-Always include the enquiry id and admin_url in your reply.
-Do not invent enquiry IDs — look them up first.</code></pre>
-                    </div>
-
-                    <div>
-                        <h4 class="text-sm font-semibold text-brand-header">Example searches</h4>
-                        <pre class="mt-3 overflow-x-auto rounded-[12px] border border-[#d8e8f8] bg-[#0b1f33] p-4 text-xs leading-relaxed text-[#e8f4ff]"><code># Latest booked enquiry for an email
-curl "{{ $chatgptSearchUrl }}?email=head@school.example&amp;latest_booked=true" \
+                        <h4 class="text-sm font-semibold text-brand-header">Quick curl checks</h4>
+                        <pre class="mt-3 overflow-x-auto rounded-[12px] border border-[#d8e8f8] bg-[#0b1f33] p-4 text-xs leading-relaxed text-[#e8f4ff]"><code>curl "{{ $chatgptSearchUrl }}?email=head@school.example&amp;latest_booked=true" \
   -H "Authorization: Bearer YOUR_API_TOKEN"
 
-# Exact enquiry
 curl "{{ $chatgptSearchUrl }}?enquiry_id=373" \
   -H "Authorization: Bearer YOUR_API_TOKEN"</code></pre>
+                        <p class="mt-2 text-sm text-sh-mid">
+                            Live HTTPS is required if ChatGPT (or another cloud tool) is calling in. Localhost is fine for your own tests only.
+                        </p>
                     </div>
-
-                    <p class="text-sm text-sh-mid">
-                        The live site must be reachable on public HTTPS for ChatGPT Actions.
-                        Localhost works only for manual curl tests, not for ChatGPT in the cloud.
-                    </p>
                 </section>
 
                 <section id="forge-delivery-stages" class="brand-panel help-section help-stack scroll-mt-6">

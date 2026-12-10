@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin\ActivityLogController;
+use App\Http\Controllers\Admin\ApiLogController;
 use App\Http\Controllers\Admin\CustomFormController;
 use App\Http\Controllers\Admin\DashboardController;
 use App\Http\Controllers\Admin\EnquiryController;
@@ -83,7 +84,11 @@ Route::middleware(['auth', 'verified', 'admin'])->prefix('admin')->name('admin.'
     Route::get('/system', [SystemConfigurationController::class, 'index'])->name('system.index');
 
     Route::get('/activity', [ActivityLogController::class, 'index'])->name('activity.index');
+
+    Route::get('/api-logs', [ApiLogController::class, 'index'])->name('api-logs.index');
+    Route::delete('/api-logs', [ApiLogController::class, 'destroy'])->name('api-logs.destroy');
 });
+
 
 Route::get('/dashboard', function () {
     if (! auth()->user()?->is_admin) {

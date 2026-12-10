@@ -14,8 +14,8 @@ use RuntimeException;
 use Throwable;
 
 /**
- * Enquiry Actions API for fluid lookup (any term + date range), create, edit, and email resends.
- * Auth: same Enquiry API token as the attendees endpoint.
+ * Enquiry Actions API: fluid lookup, create/edit, quote/invoice resend, and add attendees (Forge-equivalent).
+ * Auth: same Enquiry API token as the Forge attendees endpoint.
  */
 class ChatGptEnquiryController extends Controller
 {
@@ -456,6 +456,37 @@ class ChatGptEnquiryController extends Controller
     }
 
     /**
+     * Same behaviour as the Forge attendees API: bump total attendees, timeline event,
+     * and create a separate Xero invoice at the configured per-attendee rate.
+     */
+    public function addAttendees(Request $request, Enquiry $enquiry, EnquiryAttendeesController $attendees): JsonResponse
+    {
+        if (! $this->tokenIsValid($request)) {
+            return $this->unauthorizedResponse();
+        }
+
+        if (! $request->filled('source')) {
+            $request->merge(['source' => 'ChatGPT']);
+        }
+
+        $response = $attendees->store($request, $enquiry);
+        $payload = $response->getData(true);
+        if (! is_array($payload)) {
+            return $response;
+        }
+
+        // Align ChatGPT-facing shape with other endpoints while keeping Forge fields.
+        if (! array_key_exists('success', $payload) && array_key_exists('ok', $payload)) {
+            $payload['success'] = (bool) $payload['ok'];
+        }
+        if (($payload['ok'] ?? false) === true) {
+            $payload['enquiry'] = $this->serializeEnquiry($enquiry->fresh());
+        }
+
+        return response()->json($payload, $response->getStatusCode());
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function serializeEnquiry(Enquiry $enquiry, bool $detailed = false): array
@@ -511,8 +542,8 @@ class ChatGptEnquiryController extends Controller
             'openapi' => '3.1.0',
             'info' => [
                 'title' => 'Safer Handling Enquiry API (ChatGPT)',
-                'version' => '1.1.0',
-                'description' => 'Find, create, and edit Safer Handling enquiries; resend quote and invoice emails. Search supports free-text (q), date ranges, and booked-only filters. Authenticate with the Enquiry API token from Admin → Integration settings.',
+                'version' => '1.2.0',
+                'description' => 'Find, create, and edit Safer Handling enquiries; resend quote and invoice emails; add extra attendees (same as Forge). Search supports free-text (q), date ranges, and booked-only filters. Authenticate with the Enquiry API token from Admin → Integration settings.',
             ],
             'servers' => [
                 ['url' => $apiBase],
@@ -744,6 +775,69 @@ class ChatGptEnquiryController extends Controller
                             '200' => ['description' => 'Invoice emailed'],
                             '401' => ['description' => 'Unauthorised'],
                             '422' => ['description' => 'No invoice / failed'],
+                        ],
+                    ],
+                ],
+                '/enquiries/{enquiry_id}/attendees' => [
+                    'post' => [
+                        'operationId' => 'addAttendees',
+                        'summary' => 'Add additional attendees (same as Forge)',
+                        'description' => 'Increases Total Attendees, logs a timeline event, and creates a separate Xero invoice at the configured per-attendee rate (default £80 ex VAT). Same behaviour as POST /api/enquiries/{id}/attendees.',
+                        'parameters' => [
+                            [
+                                'name' => 'enquiry_id',
+                                'in' => 'path',
+                                'required' => true,
+                                'schema' => ['type' => 'integer'],
+                            ],
+                            [
+                                'name' => 'Idempotency-Key',
+                                'in' => 'header',
+                                'required' => false,
+                                'schema' => ['type' => 'string', 'maxLength' => 120],
+                                'description' => 'Optional. Retries with the same key return the first result without adding again.',
+                            ],
+                        ],
+                        'requestBody' => [
+                            'required' => true,
+                            'content' => [
+                                'application/json' => [
+                                    'schema' => [
+                                        'type' => 'object',
+                                        'required' => ['count'],
+                                        'properties' => [
+                                            'count' => [
+                                                'type' => 'integer',
+                                                'minimum' => 1,
+                                                'maximum' => 500,
+                                                'description' => 'Number of new attendees to add',
+                                            ],
+                                            'source' => [
+                                                'type' => 'string',
+                                                'default' => 'ChatGPT',
+                                                'description' => 'Shown on the enquiry timeline (defaults to ChatGPT)',
+                                            ],
+                                            'email_invoice' => [
+                                                'type' => 'boolean',
+                                                'default' => true,
+                                                'description' => 'Email the new invoice PDF to the customer',
+                                            ],
+                                            'idempotency_key' => [
+                                                'type' => 'string',
+                                                'maxLength' => 120,
+                                                'description' => 'Optional body alternative to the Idempotency-Key header',
+                                            ],
+                                        ],
+                                    ],
+                                ],
+                            ],
+                        ],
+                        'responses' => [
+                            '200' => ['description' => 'Attendees added (or idempotent replay)'],
+                            '401' => ['description' => 'Unauthorised'],
+                            '404' => ['description' => 'Enquiry not found'],
+                            '409' => ['description' => 'Duplicate request ignored'],
+                            '422' => ['description' => 'Validation / not ready for invoice'],
                         ],
                     ],
                 ],

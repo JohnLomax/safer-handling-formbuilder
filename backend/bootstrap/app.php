@@ -18,7 +18,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->trustProxies(at: '*');
         $middleware->alias([
             'admin' => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'log.enquiry.api' => \App\Http\Middleware\LogEnquiryApiRequests::class,
         ]);
+
         $middleware->appendToGroup('web', \App\Http\Middleware\LogInternalUserActivity::class);
     })
     ->withSchedule(function (Schedule $schedule): void {

@@ -16,10 +16,15 @@ class HelpController extends Controller
             $unitPrice = '80';
         }
 
+        $appUrl = rtrim((string) config('app.url'), '/');
+
         return view('admin.help.index', [
-            'attendeesApiUrl' => rtrim((string) config('app.url'), '/').'/api/enquiries/{id}/attendees',
+            'attendeesApiUrl' => $appUrl.'/api/enquiries/{id}/attendees',
             'attendeesApiTokenConfigured' => trim((string) ($settings['enquiry_api_token'] ?? '')) !== '',
             'additionalAttendeeUnitPrice' => number_format((float) $unitPrice, 2, '.', ''),
+            'chatgptOpenApiUrl' => $appUrl.'/api/chatgpt/openapi.json',
+            'chatgptSearchUrl' => $appUrl.'/api/chatgpt/enquiries/search',
+            'chatgptApiTokenConfigured' => trim((string) ($settings['enquiry_api_token'] ?? '')) !== '',
         ]);
     }
 }

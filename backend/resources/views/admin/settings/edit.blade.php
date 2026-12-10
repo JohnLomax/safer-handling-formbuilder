@@ -441,10 +441,14 @@
                         @endif
                     </p>
                     <p>
-                        <span class="font-semibold text-brand-header">Endpoint:</span>
+                        <span class="font-semibold text-brand-header">Attendees endpoint:</span>
                         <code class="ml-1 break-all font-mono text-xs text-sh-ink">POST {{ $enquiryAttendeesApiUrl }}</code>
                     </p>
-                    <p class="text-xs">Replace <code>{id}</code> with the enquiry ID from the admin enquiries list.</p>
+                    <p>
+                        <span class="font-semibold text-brand-header">ChatGPT OpenAPI:</span>
+                        <code class="ml-1 break-all font-mono text-xs text-sh-ink">{{ rtrim(config('app.url'), '/') }}/api/chatgpt/openapi.json</code>
+                    </p>
+                    <p class="text-xs">Replace <code>{id}</code> with the enquiry ID from the admin enquiries list. See Help → ChatGPT connection for Custom GPT setup.</p>
                 </div>
 
                 <div>

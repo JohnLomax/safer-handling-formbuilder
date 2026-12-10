@@ -163,22 +163,26 @@
     @endphp
     <div class="grid gap-4 sm:grid-cols-2">
         <div>
-            <x-input-label for="studentNames" value="Student names (optional, one per line)" />
-            <textarea id="studentNames" name="studentNames" rows="5" class="mt-1 block w-full rounded-[10px] border border-[#b7d3ee] px-3 py-2 text-sm shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30" placeholder="Optional — pre-filled with the booker; remove or add lines as needed">{{ $defaultStudentNames }}</textarea>
-            <p class="mt-1 text-xs text-sh-mid">Optional. Kajabi enrolls these people. The booker is pre-filled and can be removed.</p>
+            <x-input-label for="studentNames" value="Student names (one per line)" />
+            <textarea id="studentNames" name="studentNames" rows="5" class="mt-1 block w-full rounded-[10px] border border-[#b7d3ee] px-3 py-2 text-sm shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30" placeholder="Pre-filled with the booker — remove or add lines as needed">{{ $defaultStudentNames }}</textarea>
+            <p class="mt-1 text-xs text-sh-mid">Required unless a delegate file is uploaded. Kajabi enrolls these people. The booker is pre-filled and can be removed.</p>
+            <x-input-error :messages="$errors->get('studentNames')" class="mt-2" />
         </div>
         <div>
-            <x-input-label for="studentEmails" value="Student emails (optional, one per line)" />
-            <textarea id="studentEmails" name="studentEmails" rows="5" class="mt-1 block w-full rounded-[10px] border border-[#b7d3ee] px-3 py-2 text-sm shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30" placeholder="Optional — matching emails, one per line">{{ $defaultStudentEmails }}</textarea>
+            <x-input-label for="studentEmails" value="Student emails (one per line)" />
+            <textarea id="studentEmails" name="studentEmails" rows="5" class="mt-1 block w-full rounded-[10px] border border-[#b7d3ee] px-3 py-2 text-sm shadow-sm focus:border-brand focus:outline-none focus:ring-2 focus:ring-brand/30" placeholder="Matching emails, one per line">{{ $defaultStudentEmails }}</textarea>
+            <x-input-error :messages="$errors->get('studentEmails')" class="mt-2" />
         </div>
     </div>
 
     <div>
-        <x-input-label for="studentNamesFile" value="Delegate file upload (optional)" />
+        <x-input-label for="studentNamesFile" value="Delegate file upload" />
         <input id="studentNamesFile" name="studentNamesFile" type="file" class="mt-1 block w-full text-sm" accept=".csv,.xlsx,.xls,.txt,.pdf,.doc,.docx" />
+        <p class="mt-1 text-xs text-sh-mid">Use this instead of typing names/emails for larger groups. Required if names and emails are left blank.</p>
         @if (! empty($booking['studentNamesFile']['originalName']))
             <p class="mt-1 text-xs text-sh-mid">Current file: {{ $booking['studentNamesFile']['originalName'] }}</p>
         @endif
+        <x-input-error :messages="$errors->get('studentNamesFile')" class="mt-2" />
     </div>
 
     <div>

@@ -232,6 +232,119 @@ class EnquiryProcessRetry
         }
     }
 
+    /**
+     * Send the quote email if not yet sent, or resend it if it was already emailed.
+     *
+     * @return array{sent:bool,resent:bool,channel:?string,to_email:?string,message:string}
+     */
+    public function resendOrSendQuoteEmail(Enquiry $enquiry): array
+    {
+        $this->bootFormHelpers();
+
+        if ($this->canRetryQuoteEmail($enquiry)) {
+            $this->retryQuoteEmail($enquiry);
+            $enquiry->refresh();
+            $recipient = $this->invoiceQuoteRecipient($enquiry);
+
+            return [
+                'sent' => true,
+                'resent' => false,
+                'channel' => null,
+                'to_email' => $recipient['email'] !== '' ? $recipient['email'] : null,
+                'message' => 'Quote email sent to the customer.',
+            ];
+        }
+
+        $alreadySent = $enquiry->quote_email_sent_at !== null
+            || $enquiry->xero_quote_sent_at !== null
+            || filled($enquiry->xero_quote_id)
+            || $this->hasSuccessfulEvent($enquiry, 'quote_email_sent');
+
+        if (! $alreadySent) {
+            throw new RuntimeException('This enquiry is not ready for a quote email (needs a submitted training quote path).');
+        }
+
+        if (! $this->isTrainerFlow($enquiry) && ! $this->isOrganisationTrainingFlow($enquiry)) {
+            throw new RuntimeException('This enquiry is not on a live-quote path.');
+        }
+
+        if (! xeroEnabled() && ! brevoEmailEnabled()) {
+            throw new RuntimeException('Quote sending is disabled (Xero/Brevo).');
+        }
+
+        $enquiry->refresh();
+        $quoteData = $this->buildQuoteEmailData($enquiry);
+        if ($enquiry->quote_net_final !== null) {
+            $quoteData['quoteValue'] = number_format((float) $enquiry->quote_net_final, 2, '.', '');
+        } elseif ($enquiry->quote_net_original !== null) {
+            $quoteData['quoteValue'] = number_format((float) $enquiry->quote_net_original, 2, '.', '');
+        }
+
+        $recipient = $this->invoiceQuoteRecipient($enquiry);
+        if ($recipient['email'] === '') {
+            throw new RuntimeException('Enquiry has no email address to send the quote to.');
+        }
+
+        $quoteData['enquiryId'] = (int) $enquiry->id;
+        $quoteData['resumeToken'] = enquiryLoggerEnsureResumeToken((int) $enquiry->id);
+        $quoteData['email'] = $recipient['email'];
+        $quoteData['name'] = $recipient['name'];
+        $quoteData['enquiryContactName'] = (string) $enquiry->name;
+        $quoteData['enquiryContactEmail'] = (string) $enquiry->email;
+
+        try {
+            $result = sendQuoteToClient($recipient['email'], $recipient['name'], $quoteData);
+            $enquiry->forceFill(['quote_email_sent_at' => now()])->save();
+            $channel = (string) ($result['channel'] ?? 'brevo');
+
+            if ($channel === 'xero') {
+                $quote = $result['xero']['quote'] ?? [];
+                $contact = $result['xero']['contact'] ?? [];
+                $enquiry->forceFill([
+                    'xero_contact_id' => $contact['ContactID'] ?? $enquiry->xero_contact_id,
+                    'xero_quote_id' => $quote['QuoteID'] ?? $enquiry->xero_quote_id,
+                    'xero_quote_number' => $quote['QuoteNumber'] ?? $enquiry->xero_quote_number,
+                    'xero_quote_sent_at' => now(),
+                ])->save();
+            }
+
+            $this->logEvent(
+                $enquiry,
+                'quote_email_sent',
+                'Quote email resent to the customer.',
+                [
+                    'channel' => $channel,
+                    'resent' => true,
+                    'reason' => 'api_resend',
+                    'brevo_message_id' => $result['brevo_message_id'] ?? null,
+                    'email_kind' => 'quote',
+                    'to_email' => $recipient['email'],
+                ]
+            );
+
+            return [
+                'sent' => true,
+                'resent' => true,
+                'channel' => $channel,
+                'to_email' => $recipient['email'],
+                'message' => 'Quote email resent to '.$recipient['email'].'.',
+            ];
+        } catch (Throwable $e) {
+            $this->logEvent(
+                $enquiry,
+                'quote_email_failed',
+                'Could not resend quote email.',
+                [
+                    'resent' => true,
+                    'reason' => 'api_resend',
+                    'error' => $e->getMessage(),
+                ]
+            );
+
+            throw $e;
+        }
+    }
+
     public function canRetryLeadNotification(Enquiry $enquiry): bool
     {
         return in_array($enquiry->status, ['submitted', 'contacted', 'quote_sent', 'quote_accepted'], true)

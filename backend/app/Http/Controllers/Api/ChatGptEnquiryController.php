@@ -14,7 +14,7 @@ use RuntimeException;
 use Throwable;
 
 /**
- * ChatGPT Custom GPT Actions API for enquiry lookup, create, edit, and email resends.
+ * Enquiry Actions API for fluid lookup (any term + date range), create, edit, and email resends.
  * Auth: same Enquiry API token as the attendees endpoint.
  */
 class ChatGptEnquiryController extends Controller
@@ -34,19 +34,48 @@ class ChatGptEnquiryController extends Controller
             return $this->unauthorizedResponse();
         }
 
+        $term = trim((string) ($request->query('q', $request->query('term', ''))));
         $enquiryId = (int) $request->query('enquiry_id', 0);
         $email = strtolower(trim((string) $request->query('email', '')));
+        $status = trim((string) $request->query('status', ''));
         $latestBooked = filter_var($request->query('latest_booked', false), FILTER_VALIDATE_BOOLEAN);
-        $limit = min(50, max(1, (int) $request->query('limit', 10)));
+        $bookedOnly = filter_var($request->query('booked_only', false), FILTER_VALIDATE_BOOLEAN) || $latestBooked;
+        $lastDays = (int) $request->query('last_days', 0);
+        $from = trim((string) $request->query('from', ''));
+        $to = trim((string) $request->query('to', ''));
+        $dateField = $this->normalizeSearchDateField(
+            (string) $request->query('date_field', ''),
+            $bookedOnly
+        );
+        $limit = min(50, max(1, (int) $request->query('limit', 20)));
 
-        if ($enquiryId <= 0 && $email === '') {
+        $hasFilter = $term !== ''
+            || $enquiryId > 0
+            || $email !== ''
+            || $status !== ''
+            || $lastDays > 0
+            || $from !== ''
+            || $to !== ''
+            || $bookedOnly;
+
+        if (! $hasFilter) {
             return response()->json([
                 'success' => false,
-                'message' => 'Provide enquiry_id and/or email.',
+                'message' => 'Provide at least one filter: q (any name/email/org/etc), enquiry_id, email, status, last_days, from/to, or booked_only/latest_booked.',
             ], 422);
         }
 
-        $query = Enquiry::query()->orderByDesc('id');
+        if ($from !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) {
+            return response()->json(['success' => false, 'message' => 'from must be YYYY-MM-DD.'], 422);
+        }
+        if ($to !== '' && ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) {
+            return response()->json(['success' => false, 'message' => 'to must be YYYY-MM-DD.'], 422);
+        }
+        if ($lastDays < 0 || $lastDays > 3650) {
+            return response()->json(['success' => false, 'message' => 'last_days must be between 1 and 3650.'], 422);
+        }
+
+        $query = Enquiry::query();
 
         if ($enquiryId > 0) {
             $query->where('id', $enquiryId);
@@ -59,10 +88,32 @@ class ChatGptEnquiryController extends Controller
             });
         }
 
-        if ($latestBooked) {
-            $query->whereNotNull('booking_submitted_at')
-                ->orderByDesc('booking_submitted_at')
-                ->orderByDesc('id');
+        if ($status !== '') {
+            $query->where('status', $status);
+        }
+
+        if ($term !== '') {
+            $this->applyFreeTextSearch($query, $term);
+        }
+
+        if ($bookedOnly) {
+            $query->whereNotNull('booking_submitted_at');
+        }
+
+        $range = $this->resolveSearchDateRange($lastDays, $from, $to);
+        if ($range['from'] !== null) {
+            $query->where($dateField, '>=', $range['from']);
+        }
+        if ($range['to'] !== null) {
+            $query->where($dateField, '<=', $range['to']);
+        }
+
+        if ($latestBooked || ($bookedOnly && $dateField === 'booking_submitted_at')) {
+            $query->orderByDesc('booking_submitted_at')->orderByDesc('id');
+        } elseif ($dateField !== 'created_at' && ($range['from'] !== null || $range['to'] !== null)) {
+            $query->orderByDesc($dateField)->orderByDesc('id');
+        } else {
+            $query->orderByDesc('created_at')->orderByDesc('id');
         }
 
         $rows = $query->limit($limit)->get();
@@ -70,9 +121,108 @@ class ChatGptEnquiryController extends Controller
         return response()->json([
             'success' => true,
             'count' => $rows->count(),
-            'latest_booked' => $latestBooked,
+            'filters' => [
+                'q' => $term !== '' ? $term : null,
+                'enquiry_id' => $enquiryId > 0 ? $enquiryId : null,
+                'email' => $email !== '' ? $email : null,
+                'status' => $status !== '' ? $status : null,
+                'booked_only' => $bookedOnly,
+                'latest_booked' => $latestBooked,
+                'last_days' => $lastDays > 0 ? $lastDays : null,
+                'from' => $from !== '' ? $from : null,
+                'to' => $to !== '' ? $to : null,
+                'date_field' => $dateField,
+                'limit' => $limit,
+            ],
             'enquiries' => $rows->map(fn (Enquiry $enquiry) => $this->serializeEnquiry($enquiry))->values(),
         ]);
+    }
+
+    /**
+     * @param  \Illuminate\Database\Eloquent\Builder<\App\Models\Enquiry>  $query
+     */
+    private function applyFreeTextSearch($query, string $term): void
+    {
+        $like = '%'.$term.'%';
+        $query->where(function ($builder) use ($term, $like): void {
+            if (ctype_digit($term)) {
+                $builder->orWhere('id', (int) $term);
+            }
+
+            $builder
+                ->orWhere('name', 'like', $like)
+                ->orWhere('email', 'like', $like)
+                ->orWhere('invoice_quote_name', 'like', $like)
+                ->orWhere('invoice_quote_email', 'like', $like)
+                ->orWhere('organisation_company', 'like', $like)
+                ->orWhere('extra_notes', 'like', $like)
+                ->orWhere('enquiry_type', 'like', $like)
+                ->orWhere('status', 'like', $like)
+                ->orWhere('sector', 'like', $like)
+                ->orWhere('org_course', 'like', $like)
+                ->orWhere('trainer_course_select', 'like', $like)
+                ->orWhere('course_format', 'like', $like)
+                ->orWhere('format_sub_option', 'like', $like)
+                ->orWhere('xero_quote_number', 'like', $like)
+                ->orWhere('xero_invoice_number', 'like', $like)
+                ->orWhere('monday_item_id', 'like', $like)
+                ->orWhere('preferred_date_time', 'like', $like);
+
+            // Phone, student names, and other free-text often live in JSON blobs.
+            $driver = $builder->getConnection()->getDriverName();
+            $needle = strtolower($like);
+            if ($driver === 'mysql') {
+                $builder
+                    ->orWhereRaw('LOWER(CAST(form_data_json AS CHAR)) LIKE ?', [$needle])
+                    ->orWhereRaw('LOWER(CAST(booking_details_json AS CHAR)) LIKE ?', [$needle]);
+            } else {
+                $builder
+                    ->orWhereRaw('LOWER(CAST(form_data_json AS TEXT)) LIKE ?', [$needle])
+                    ->orWhereRaw('LOWER(CAST(booking_details_json AS TEXT)) LIKE ?', [$needle]);
+            }
+        });
+    }
+
+    private function normalizeSearchDateField(string $field, bool $bookedOnly): string
+    {
+        $field = trim($field);
+        $allowed = [
+            'created_at',
+            'submitted_at',
+            'booking_submitted_at',
+            'quote_email_sent_at',
+            'xero_invoice_sent_at',
+        ];
+
+        if (in_array($field, $allowed, true)) {
+            return $field;
+        }
+
+        return $bookedOnly ? 'booking_submitted_at' : 'created_at';
+    }
+
+    /**
+     * @return array{from:?\Carbon\Carbon,to:?\Carbon\Carbon}
+     */
+    private function resolveSearchDateRange(int $lastDays, string $from, string $to): array
+    {
+        $tz = 'Europe/London';
+        $fromAt = null;
+        $toAt = null;
+
+        if ($lastDays > 0) {
+            $fromAt = now($tz)->subDays($lastDays)->startOfDay()->utc();
+            $toAt = now($tz)->endOfDay()->utc();
+        }
+
+        if ($from !== '') {
+            $fromAt = \Carbon\Carbon::createFromFormat('Y-m-d', $from, $tz)->startOfDay()->utc();
+        }
+        if ($to !== '') {
+            $toAt = \Carbon\Carbon::createFromFormat('Y-m-d', $to, $tz)->endOfDay()->utc();
+        }
+
+        return ['from' => $fromAt, 'to' => $toAt];
     }
 
     public function show(Request $request, Enquiry $enquiry): JsonResponse
@@ -361,8 +511,8 @@ class ChatGptEnquiryController extends Controller
             'openapi' => '3.1.0',
             'info' => [
                 'title' => 'Safer Handling Enquiry API (ChatGPT)',
-                'version' => '1.0.0',
-                'description' => 'Find, create, and edit Safer Handling enquiries; resend quote and invoice emails. Authenticate with the Enquiry API token from Admin → Integration settings.',
+                'version' => '1.1.0',
+                'description' => 'Find, create, and edit Safer Handling enquiries; resend quote and invoice emails. Search supports free-text (q), date ranges, and booked-only filters. Authenticate with the Enquiry API token from Admin → Integration settings.',
             ],
             'servers' => [
                 ['url' => $apiBase],
@@ -374,9 +524,21 @@ class ChatGptEnquiryController extends Controller
                 '/enquiries/search' => [
                     'get' => [
                         'operationId' => 'searchEnquiries',
-                        'summary' => 'Find enquiries by ID and/or email',
-                        'description' => 'Lookup enquiries. Use latest_booked=true with an email to return the most recently booked enquiry for that address first.',
+                        'summary' => 'Find enquiries by any term and/or date range',
+                        'description' => 'Fluid lookup. Examples: q=John&last_days=10&booked_only=true (did John book in the last 10 days); q=Acme&from=2026-01-01&to=2026-01-31; email=…&latest_booked=true. Free-text matches name, email, organisation, notes, courses, quote/invoice numbers, phone/form JSON, and booking details.',
                         'parameters' => [
+                            [
+                                'name' => 'q',
+                                'in' => 'query',
+                                'schema' => ['type' => 'string'],
+                                'description' => 'Any search term (name, email, org, phone, notes, course, quote/invoice number, etc.). Alias: term',
+                            ],
+                            [
+                                'name' => 'term',
+                                'in' => 'query',
+                                'schema' => ['type' => 'string'],
+                                'description' => 'Alias for q',
+                            ],
                             [
                                 'name' => 'enquiry_id',
                                 'in' => 'query',
@@ -387,24 +549,69 @@ class ChatGptEnquiryController extends Controller
                                 'name' => 'email',
                                 'in' => 'query',
                                 'schema' => ['type' => 'string', 'format' => 'email'],
-                                'description' => 'Customer or invoice quote email',
+                                'description' => 'Exact match on customer or invoice quote email',
+                            ],
+                            [
+                                'name' => 'status',
+                                'in' => 'query',
+                                'schema' => ['type' => 'string'],
+                                'description' => 'Exact enquiry status filter',
+                            ],
+                            [
+                                'name' => 'last_days',
+                                'in' => 'query',
+                                'schema' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 3650],
+                                'description' => 'Only rows whose date_field falls within the last N days (inclusive of today, Europe/London)',
+                            ],
+                            [
+                                'name' => 'from',
+                                'in' => 'query',
+                                'schema' => ['type' => 'string', 'format' => 'date'],
+                                'description' => 'Start date YYYY-MM-DD (inclusive). Overrides last_days start when both set.',
+                            ],
+                            [
+                                'name' => 'to',
+                                'in' => 'query',
+                                'schema' => ['type' => 'string', 'format' => 'date'],
+                                'description' => 'End date YYYY-MM-DD (inclusive). Overrides last_days end when both set.',
+                            ],
+                            [
+                                'name' => 'date_field',
+                                'in' => 'query',
+                                'schema' => [
+                                    'type' => 'string',
+                                    'enum' => [
+                                        'created_at',
+                                        'submitted_at',
+                                        'booking_submitted_at',
+                                        'quote_email_sent_at',
+                                        'xero_invoice_sent_at',
+                                    ],
+                                ],
+                                'description' => 'Which timestamp last_days/from/to apply to. Defaults to booking_submitted_at when booked_only/latest_booked, otherwise created_at.',
+                            ],
+                            [
+                                'name' => 'booked_only',
+                                'in' => 'query',
+                                'schema' => ['type' => 'boolean', 'default' => false],
+                                'description' => 'Only enquiries with a booking submitted',
                             ],
                             [
                                 'name' => 'latest_booked',
                                 'in' => 'query',
                                 'schema' => ['type' => 'boolean', 'default' => false],
-                                'description' => 'If true, only booked enquiries, newest booking first',
+                                'description' => 'Same as booked_only=true, sorted by newest booking first',
                             ],
                             [
                                 'name' => 'limit',
                                 'in' => 'query',
-                                'schema' => ['type' => 'integer', 'default' => 10, 'minimum' => 1, 'maximum' => 50],
+                                'schema' => ['type' => 'integer', 'default' => 20, 'minimum' => 1, 'maximum' => 50],
                             ],
                         ],
                         'responses' => [
                             '200' => ['description' => 'Matching enquiries'],
                             '401' => ['description' => 'Unauthorised'],
-                            '422' => ['description' => 'Missing enquiry_id/email'],
+                            '422' => ['description' => 'Missing filters or invalid dates'],
                         ],
                     ],
                 ],

@@ -1180,6 +1180,11 @@
                                         <td><code class="rounded bg-sh-surface px-1 text-xs">POST /api/chatgpt/enquiries/{id}/resend-invoice</code></td>
                                         <td class="text-sh-mid">Authorises in Xero if needed, then emails the tax invoice PDF.</td>
                                     </tr>
+                                    <tr>
+                                        <td class="font-medium text-sh-text">Add attendees</td>
+                                        <td><code class="rounded bg-sh-surface px-1 text-xs">POST /api/chatgpt/enquiries/{id}/attendees</code></td>
+                                        <td class="text-sh-mid">Same as the Forge attendees API — bumps total attendees, timeline event, separate Xero invoice. Body: <code class="rounded bg-sh-surface px-1 text-xs">count</code> (required), optional <code class="rounded bg-sh-surface px-1 text-xs">email_invoice</code>, <code class="rounded bg-sh-surface px-1 text-xs">source</code> (defaults to ChatGPT).</td>
+                                    </tr>
                                 </tbody>
                             </table>
                         </div>
@@ -1197,9 +1202,20 @@ curl "{{ $chatgptSearchUrl }}?email=head@school.example&amp;latest_booked=true" 
   -H "Authorization: Bearer YOUR_API_TOKEN"
 
 curl "{{ $chatgptSearchUrl }}?enquiry_id=373" \
-  -H "Authorization: Bearer YOUR_API_TOKEN"</code></pre>
+  -H "Authorization: Bearer YOUR_API_TOKEN"
+
+curl -X POST "{{ rtrim(config('app.url'), '/') }}/api/chatgpt/enquiries/373/attendees" \
+  -H "Authorization: Bearer YOUR_API_TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: chatgpt-373-attendees-2" \
+  -d '{"count": 2, "email_invoice": true}'</code></pre>
                         <p class="mt-2 text-sm text-sh-mid">
                             Live HTTPS is required if ChatGPT (or another cloud tool) is calling in. Localhost is fine for your own tests only.
+                        </p>
+                        <p class="mt-2 text-sm text-sh-mid">
+                            Every Enquiry API / Attendees hit is recorded under
+                            <a href="{{ route('admin.api-logs.index') }}" class="link-brand">API Logs</a>
+                            (method, path, status, auth, IP, duration — tokens are never stored).
                         </p>
                     </div>
                 </section>

@@ -68,7 +68,12 @@
                         Activity log
                     </x-dropdown-link>
 
+                    <x-dropdown-link :href="route('admin.api-logs.index')">
+                        API Logs
+                    </x-dropdown-link>
+
                     <form method="POST" action="{{ route('logout') }}">
+
                         @csrf
                         <x-dropdown-link :href="route('logout')"
                                 onclick="event.preventDefault(); this.closest('form').submit();">
@@ -137,6 +142,10 @@
 
                 <x-responsive-nav-link :href="route('admin.activity.index')" :active="request()->routeIs('admin.activity.*')">
                     Activity log
+                </x-responsive-nav-link>
+
+                <x-responsive-nav-link :href="route('admin.api-logs.index')" :active="request()->routeIs('admin.api-logs.*')">
+                    API Logs
                 </x-responsive-nav-link>
 
                 <form method="POST" action="{{ route('logout') }}">
